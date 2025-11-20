@@ -1,0 +1,133 @@
+\documentclass{article}
+
+% Language setting
+% Replace `english' with e.g. `spanish' to change the document language
+\usepackage[english]{babel}
+
+% Set page size and margins
+% Replace `letterpaper' with `a4paper' for UK/EU standard size
+\usepackage[a4paper,top=2cm,bottom=2cm,left=3cm,right=3cm,marginparwidth=1.75cm]{geometry}
+
+% Useful packages
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\usepackage{amsthm}
+\usepackage{amsfonts}
+
+\hyphenpenalty=10000
+
+\title{Seminar 4 --- Agent-Based SIR Simulation with Intervention Optimization via RL%
+\thanks{The source code of this assignment is available at %
+\url{https://github.com/yuantj/seminar-abs}.}}
+\author{Tingjun Yuan}
+
+\begin{document}
+\maketitle
+
+\section{Part A: Build an Agent-Based SIR}
+
+In this part, the ABS was implemented using a \textbf{well-mixed population}. The parameters
+used are as follows:
+
+\begin{itemize}
+    \item Population size $N = 5000$;
+    \item Time step $\Delta t = 1.0 \text{ day}$;
+    \item Transmission rate $\beta = 0.28$;
+    \item Recovery rate $\gamma = 1/7 \text{ day}^{-1}$;
+    \item Contacts per step $C = 10$;
+\end{itemize}
+
+The simulation follows these steps:
+
+\begin{enumerate}
+    \item Randomly select several (default 10) initial infectious from the agents;
+    \item Initialize the infection probability as $1 - \exp \left( -\beta \cdot \Delta t \right)$
+    and the recovery probability as $1 - \exp \left( -\gamma \cdot \Delta t \right)$, both limited
+    to the range $\left[ 0, 1\right]$.
+    \item Determine the number of steps as $\lceil \text{MaxDays} / \Delta t \rceil$.
+    \item For each step:
+    \begin{enumerate}
+        \item If no one is infectious, break the loop.
+        \item Each infectious agent samples contacts and flips susceptibles to infectious, avoiding
+        self-contact.
+        \item Make random infectious agents independently recover.
+        \item Record $(S,I,R)$.
+    \end{enumerate}
+\end{enumerate}
+
+In case of sanity checks, we use a plot (as shown in Figure~\ref{fig:abs-vs-ode} in Part D).
+As expected, early growth is approximately exponential. For the same $\beta = 0.28$ and
+$\gamma = 1/7 \text{ day}^{-1}$, the peak infectious count for ABS is 3652, and that for ODE SIR
+is 762.2.
+
+\section{Part B: Design an Intervention}
+
+We design \textbf{Contact reduction} as intervention mechanism that influences transmission.
+
+That is: $u_t \in [0,1]$: replace $C$ with $(1 - u_t)C$.
+
+We also define a \textbf{cost} for interventions:
+
+$$
+\text{cost}_t = \lambda_{\text{epi}} \cdot \text{newInfections}_t + \lambda_{\text{soc}} \cdot u_t^2
+$$
+
+with tunable weights $\lambda_{\text{epi}}, \lambda_{\text{soc}} > 0$.
+
+The intervention reward is defined as:
+
+$$
+R(\text{newInfections}, a_t) = -\left( \lambda_\text{epi} \cdot \text{newInfections} + \lambda_\text{soc} \cdot a_t^2 \right)
+$$
+
+\section{Part C: RL for Intervention Optimization}
+
+We target on-policy control and therefore choose SARSA with $\varepsilon$-greedy exploration.
+
+The hyperparameters is as follows:
+
+\begin{enumerate}
+    \item Learning rate $\alpha = 0.15$;
+    \item Discount $\gamma_\text{RL} = 0.99$;
+    \item Exploration $\varepsilon$ starts at 0.2, decays to 0.01 across episodes;
+    \item Episodes count = 200;
+    \item Eligibility trace $\lambda = 0.8$.
+\end{enumerate}
+
+After training, the total cost is 5227.5, and the final outbreak size is 5000. Meanwhile, the
+baseline's (no intervention) total cost is 4990.0, and the final outbreak size is 5000.
+
+\section{Experiments \& Required Plots}
+
+\subsection{Plot 1: SIR Dynamics from ABS}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig/abs_vs_ode.pdf}
+    \caption{Agent-based vs. ODE SIR trajectories (no intervention). Dashed curves show the ODE
+    reference; solid curves show the ABS simulation.}
+    \label{fig:abs-vs-ode}
+\end{figure}
+
+\subsection{Plot 2: Scatter of $\beta$ vs. $\mathcal{R}_0$}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.7\textwidth]{fig/beta_vs_R0.pdf}
+    \caption{Empirical $\mathcal{R}_0$ estimated from secondary infections vs. transmission rate
+    $\beta$, with a least-squares fit and the theoretical $\beta/\gamma$ line.}
+    \label{fig:beta-r0}
+\end{figure}
+
+\subsection{Plot 3: RL Training Curve}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig/sarsa_training_returns.pdf}
+    \caption{SARSA episode returns during training. The moving-average curve smooths the learning
+    trend, and the dashed line shows the baseline with no intervention.}
+    \label{fig:training-curve}
+\end{figure}
+
+\end{document}
